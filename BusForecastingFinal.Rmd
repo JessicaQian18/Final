@@ -1,0 +1,547 @@
+---
+title: "BusForcastingFinal"
+author: "Jessica Qian"
+date: "2026-12-07"
+output: html_document
+---
+
+```{r}
+library(fpp2)
+library(forecast)
+
+Data_NewYorkEdited <- read.csv(
+  "/Users/jessicaqian/Downloads/Data_NewYorkEdited.csv"
+)
+
+UnemployedLF_ts <- ts(Data_NewYorkEdited$UnemployedLF[1:528],
+                      frequency = 12,
+                      start = c(1976, 1))
+
+plot(UnemployedLF_ts)
+```
+
+### The unemployed labor force plot shows long-term increases and decreases over time and includes some clear peaks and declines. The series is not horizontal and appears to have strong cyclical and trend patterns. After the 2010–2012 peak, unemployment declines sharply through 2019. There is no obvious structural break that would support using the window() function at this stage.
+```{r}
+summary(UnemployedLF_ts)
+```
+```{r}
+boxplot(UnemployedLF_ts,
+        main = "Box Plot of NYC Unemployed Labor Force",
+        ylab = "UnemployedLF")
+```
+
+### The unemployed labor force ranges from 3.8 to 11.5. This indicates a large variation over the time period. The middle 50% is between 5.8 and 9.1, and the median is 8.1. The mean is slightly lower than the median, at 7.657. This suggests that the lower unemployment values slightly drag the average down. The box plot is pretty wide spread, but there are no obvious outliers beyond the whiskers. This supports the time-series plot because it showed large long-term increases and decreases rather than a constant level.
+
+```{r}
+which(is.na(Data_NewYorkEdited$UnemployedLF))
+```
+
+```{r}
+tail(Data_NewYorkEdited, 50)
+```
+```{r}
+UnemployedLF_ts <- ts(Data_NewYorkEdited$UnemployedLF[1:528],
+                      frequency = 12,
+                      start = c(1976, 1))
+```
+
+```{r}
+Unemployed_add <- decompose(UnemployedLF_ts,
+                            type = "additive")
+
+plot(Unemployed_add)
+```
+```{r}
+Unemployed_mult <- decompose(UnemployedLF_ts,
+                             type = "multiplicative")
+
+plot(Unemployed_mult)
+```
+```{r}
+Unemployed_decomp <- decompose(UnemployedLF_ts,
+                               type = "additive")
+
+plot(Unemployed_decomp)
+```
+```{r}
+Unemployed_decomp$figure
+```
+
+### The decomposition is seasonal and additive. November has the highest seasonal figure, meaning unemployment is typically slightly above its trend during that month. June has the lowest seasonal index, so this shows that unemployment is slightly below trend. These indexes indicate that there could be seasonal hiring patterns and changes in labor demand during different seasons of the year, although the decomposition itself does not prove the cause right away.
+
+```{r}
+Unemployed_adjusted <- seasadj(Unemployed_decomp)
+
+
+{
+  plot(UnemployedLF_ts,
+       main = "Actual vs Seasonally Adjusted Unemployed Labor Force",
+       xlab = "Year",
+       ylab = "UnemployedLF",
+       col = "black",
+       lwd = 2)
+
+  lines(Unemployed_adjusted,
+        col = "red",
+        lty = 2,
+        lwd = 2)
+
+  legend("topright",
+         legend = c("Actual", "Seasonally Adjusted"),
+         col = c("black", "red"),
+         lty = c(1, 2),
+         lwd = 2)
+}
+```
+
+### The actual and seasonally adjusted lines almost completely overlap. This shows that seasonality has only a very small effect on the unemployed labor force. Most of the variation in the series comes from longer-term trend and cyclical economical changes rather than simple seasonal fluctuations.
+
+# Naive Method
+```{r}
+Unemployed_naive <- naive(UnemployedLF_ts, h = 12)
+
+Unemployed_naive
+plot(Unemployed_naive,
+     main = "Naive Forecast of Unemployed Labor Force",
+     xlab = "Year",
+     ylab = "UnemployedLF")
+```
+
+### The naive method forecasts the unemployed labor force to remain at about 4.0-4.3 for the next 12 months because it uses the most recent observed value as the forecast for every future period. The forecast is completely flat, so it does not account for the large historical cycles or any future upward or downward movement. The prediction intervals expands over time because there is more uncertainty down the road into the future.
+
+```{r}
+plot(Unemployed_naive$residuals,
+     main = "Naive Residuals",
+     xlab = "Year",
+     ylab = "Residuals")
+```
+
+### The residuals are mainly around 0, but they are not completely random. There are noticeable periods where residuals stay highly positive or negative, especially around the early 1990s, early 2000s, and around 2009–2010. There is also a highly positive residual around 2009–2010. This shows that the naive method reacts slowly when unemployment changes direction and does not fully capture the longer-term cyclical movements in the series.
+
+```{r}
+hist(Unemployed_naive$residuals,
+     main = "Histogram of Naive Residuals",
+     xlab = "Residuals")
+```
+
+### Most residuals are slightly negative and closer to zero, but the histogram is right-skewed with some large errors. This suggests the naive model usually performs reasonably well but can under forecast during periods when unemployment increases sharply.
+
+```{r}
+plot(Unemployed_naive$fitted,
+     Unemployed_naive$residuals,
+     main = "Fitted Values vs Residuals",
+     xlab = "Fitted Values",
+     ylab = "Residuals")
+```
+
+### The residuals are spread around 0 across the fitted values, but there are a few highly positive errors, especially around mid-range fitted values. The pattern is not completely random, so the naive model may not fully capture changes in the unemployment series.
+
+```{r}
+plot(UnemployedLF_ts,
+     Unemployed_naive$residuals,
+     main = "Actual Values vs Residuals",
+     xlab = "Actual UnemployedLF",
+     ylab = "Residuals")
+```
+
+### The residuals are also spread around 0 across the actual unemployment values and overall pretty identical to the Fitted Values plot. There are also some larger positive and negative errors. This suggests the naive method performs reasonably for small month-to-month changes but has more difficulty when unemployment changes quickly.
+
+```{r}
+Acf(Unemployed_naive$residuals,
+    main = "ACF of Naive Residuals")
+```
+
+### The ACF shows very strong positive autocorrelation at the first several lags. Lag 1 is especially high at 0.8+, and many spikes are outside the blue significance limits. This means the residuals are not random and the naive method leaves a large amount of time-series structure unexplained. This is an noticeable weakness of the model.
+
+```{r}
+accuracy(Unemployed_naive)
+```
+
+### The MAPE of about 1.39% means the naive fitted values differ from the actual unemployment values by about 1.4% on average. The ME and MPE are close to 0, so there is not so much overall bias. However, the very high residual autocorrelation shows that error measures alone do not necessarily mean the model has fully captured the series.
+
+```{r}
+plot(Unemployed_naive,
+     main = "Naive 12-Month Forecast",
+     xlab = "Year",
+     ylab = "UnemployedLF")
+```
+
+### The naive method has relatively low forecast errors, with an RMSE of 0.1354, MAE of 0.1013, and MAPE of 1.39%. Its ME and MPE are also close to 0, indicating little overall bias. However, the residual analysis shows an important weakness: the residual ACF has many large significant spikes, including a line of about 0.83, which means the residuals are strongly autocorrelated and are not random. So the naive model does not capture all of the underlying time-series behavior. The model also predicts an unemployed labor force value of around 4.0 one year from the final observation because it strictly uses the most recent value for every future period. Overall, the naive method is a useful benchmark if there are low short-term errors, but its strong residual autocorrelation suggests that a more advanced forecasting method may provide a better model and forecasting of the series.
+
+# Simple Moving Averages
+```{r}
+MA3 <- ma(UnemployedLF_ts, order = 3)
+MA6 <- ma(UnemployedLF_ts, order = 6)
+MA9 <- ma(UnemployedLF_ts, order = 9)
+
+{
+  plot(UnemployedLF_ts,
+       main = "Simple Moving Averages of Unemployed Labor Force",
+       xlab = "Year",
+       ylab = "UnemployedLF")
+
+  lines(MA3, col = "red")
+  lines(MA6, col = "blue")
+  lines(MA9, col = "green")
+
+  legend("topright",
+         legend = c("Actual", "MA(3)", "MA(6)", "MA(9)"),
+         col = c("black", "red", "blue", "green"),
+         lty = 1)
+}
+```
+
+### The moving averages all follow the overall unemployment pattern closely, almost overlapping as well. As the moving-average order increases, the line becomes smoother and reacts more slowly to changes in the series. MA(3) seems closest to the actual values and responds fastest to turning points, while MA(6) and MA(9) smooth out more short-term variation. MA(9) is the smoothest but also shows the most lag. Because this series changes direction over time, I believe MA(3) is the most responsive choice for forecasting.
+
+```{r}
+MA3_forecast <- mean(tail(UnemployedLF_ts, 3))
+MA3_forecast
+```
+```{r}
+MA3_next12 <- ts(rep(MA3_forecast, 12),
+                 start = c(2020, 1),
+                 frequency = 12)
+
+{
+  plot(UnemployedLF_ts,
+       xlim = c(1976, 2021),
+       main = "MA(3) 12-Month Forecast",
+       xlab = "Year",
+       ylab = "UnemployedLF")
+
+  lines(MA3_next12, col = "red")
+}
+```
+
+### Bonus: I ended up selecting MA(3) because it follows changes in the unemployment series more closely than MA(6) and MA(9). The MA(3) forecast for the next 12 months is approximately 3.9. The forecast is flat because it is based on the average of the three most recent observations. While MA(3) is more responsive than the higher-order moving averages, it still does not capture future turning points or longer-term cyclical changes.
+
+# Simple Smoothing
+```{r}
+ses_data <- ses(UnemployedLF_ts)
+
+plot(ses_data)
+```
+```{r}
+summary(ses_data)
+```
+
+### Alpha: The alpha value is 0.9999, which is extremely close to 1. This means the model gives almost all of the weight to the most recent observation when updating the level. So the simple smoothing model reacts very quickly to new changes in unemployment and performs little smoothing.
+
+### Initial state: The initial level is 11.2001. This is the starting estimate of the unemployment level that the model uses before updating the level with more observations later on.
+
+### Sigma: Sigma is 0.1355. Sigma indicates the typical size or spread of the model’s residual errors. This means the fitted values typically differ from the actual unemployment values by around 0.14 units. A smaller sigma typically means a tighter fit.
+
+```{r}
+plot(ses_data$residuals,
+     main = "Simple Smoothing Residuals",
+     xlab = "Year",
+     ylab = "Residuals")
+```
+
+### The residuals fluctuate around 0, but there are outstanding positive and negative errors instead of completely random movement. There are also some larger positive residuals, especially around periods when unemployment increases fast. This suggests the simple smoothing model does not fully capture the long-term changing pattern of unemployment.
+
+```{r}
+hist(ses_data$residuals,
+     main = "Histogram of Simple Smoothing Residuals",
+     xlab = "Residuals")
+```
+
+### Most residuals are close to 0, but the distribution is right-skewed with a longer positive tail. This means the model usually makes relatively small errors but sometimes also underforecasts by a larger amount when unemployment increases quickly.
+
+```{r}
+plot(ses_data$fitted,
+     ses_data$residuals,
+     main = "Fitted Values vs Residuals",
+     xlab = "Fitted Values",
+     ylab = "Residuals")
+```
+
+### The residuals spread around 0 across the fitted values, but the dots are not completely random because there are several larger positive errors. This suggests that the model does not perform equally well across all fitted levels.
+
+```{r}
+plot(UnemployedLF_ts,
+     ses_data$residuals,
+     main = "Actual Values vs Residuals",
+     xlab = "Actual UnemployedLF",
+     ylab = "Residuals")
+```
+
+### The residuals are generally centered around 0 across the actual values. But again, there are some larger positive and negative errors. This indicates that simple smoothing works reasonably well for small month-to-month changes but struggles with larger movements in unemployment.
+
+```{r}
+Acf(ses_data$residuals,
+    main = "ACF of Simple Smoothing Residuals")
+```
+
+### The ACF shows very strong positive autocorrelation at the first several lags. Lag 1 is especially high at about 0.83 as well, and many spikes are outside the significance limits. This means the residuals are not random and that the simple smoothing model leaves a large amount of time-series structure unexplained.
+
+```{r}
+accuracy(ses_data)
+```
+```{r}
+ses_data
+```
+```{r}
+plot(ses_data,
+     main = "Simple Smoothing 12-Month Forecast",
+     xlab = "Year",
+     ylab = "UnemployedLF")
+```
+
+### The Simple Smoothing model has relatively low forecast errors, with an RMSE of 0.1353, MAE of 0.1011, and MAPE of 1.39%. The ME and MPE are close to zero, indicating little overall bias. The model predicts the unemployed labor force will stay around 4.0 over the next 12 months. This forecast is flat because simple exponential smoothing only shows the current level of the series. However, the residual ACF shows strong autocorrelation, with ACF1 being 0.8+. This means the residuals are not random and that the model still leaves important time-series structure unexplained. Because alpha is 0.9999, Simple Smoothing behaves almost the same as the Naive method for this dataset.
+
+# Holt-Winters
+```{r}
+HW_forecast <- hw(UnemployedLF_ts,
+                  h = 12,
+                  seasonal = "additive")
+
+HW_forecast
+summary(HW_forecast)
+```
+```{r}
+plot(HW_forecast,
+     main = "Holt-Winters Forecast of Unemployed Labor Force",
+     xlab = "Year",
+     ylab = "UnemployedLF")
+```
+
+### For the Holt-Winters model, alpha = 0.6488, beta = 0.1715, and gamma = 0.0534. The relatively high alpha means the model responds somewhat quickly to changes in the current unemployment level, and the lower beta means the trend changes more gradually. Gamma is very low and shows that the seasonal pattern is fairly stable and weak. The initial level is 11.1657, the initial trend is -0.0665, and the seasonal starting values are all close to 0. Sigma = 0.1386, meaning the typical residual error is about 0.14 units.
+
+```{r}
+plot(HW_forecast$residuals,
+     main = "Holt-Winters Residuals",
+     xlab = "Year",
+     ylab = "Residuals")
+```
+
+### The residuals move around 0, but there are still noticeable positive and negative errors. This means the Holt-Winters model captures some of the pattern, but not all of it. The errors are smaller and more balanced than previous methods, but they are not completely random.
+
+```{r}
+hist(HW_forecast$residuals,
+     main = "Histogram of Holt-Winters Residuals",
+     xlab = "Residuals")
+```
+
+### The histogram is centered around 0 and is more balanced than the Naive and Simple Smoothing residuals. Most errors fall between -0.2 and 0.2, although there are some larger positive and negative errors. Overall, the residual distribution looks pretty reasonable.
+
+```{r}
+plot(HW_forecast$fitted,
+     HW_forecast$residuals,
+     main = "Fitted Values vs Residuals",
+     xlab = "Fitted Values",
+     ylab = "Residuals")
+```
+
+### The residuals are spread around 0 across the fitted values, but the scatter is not completely random. There are some clusters and a few larger errors, especially at higher values. This suggests that we cannot explain the structure fully.
+
+```{r}
+plot(UnemployedLF_ts,
+     HW_forecast$residuals,
+     main = "Actual Values vs Residuals",
+     xlab = "Actual UnemployedLF",
+     ylab = "Residuals")
+```
+
+### The residuals are also spread around 0 across the actual unemployment values. However, there are certain patterns and larger errors, so the model is not equally accurate at all unemployment levels.
+
+```{r}
+Acf(HW_forecast$residuals,
+    main = "ACF of Holt-Winters Residuals")
+```
+
+### The ACF shows strong autocorrelation at the first few lags. Lag 1 is especially high, closer to 0.8, and several other spikes fall outside the significance limits. This means the residuals are not random and the Holt-Winters model still leaves the time-series structure unexplained.
+
+```{r}
+accuracy(HW_forecast)
+```
+```{r}
+HW_forecast
+```
+```{r}
+plot(HW_forecast,
+     main = "Holt-Winters 12-Month Forecast",
+     xlab = "Year",
+     ylab = "UnemployedLF")
+```
+
+### The Holt-Winters model has relatively low forecast errors, with an RMSE of 0.1364, MAE of 0.1100, and MAPE of 1.51%. The ME and MPE are both close to 0, which indicates very little overall bias. The model forecasts a slow increase in the unemployed labor force over the next 12 months. The forecast rises from about 3.98 in January 2020 to about 4.31 in December 2020. Therefore, the predicted value one year from the final observation is approximately 4.31. Although the model forecasts level, trend, and seasonality, the residual ACF still shows strong autocorrelation especially at the first few lags. This means some time-series structure cannot be explained. Its RMSE and MAPE are also slightly higher than Naive and Simple Smoothing's numbers, so Holt-Winters is not yet the best model despite being more complex and slightly more accurate.
+
+# ARIMA or Box-Jenkins
+```{r}
+ndiffs(UnemployedLF_ts)
+```
+```{r}
+tsdisplay(UnemployedLF_ts)
+```
+```{r}
+nsdiffs(UnemployedLF_ts)
+```
+
+### The time series is not stationary. I verified this using the ndiffs() function and got the result of 1. This means we need 1 difference to make the series stationary. The ACF also decreases slowly over many lags, which supports my statement of the series not being stationary. nsdiffs() returned 0, so we don't necessarily need to difference the seasonality.
+
+```{r}
+UnemployedLF_diff1 <- diff(UnemployedLF_ts, differences = 1)
+
+plot(UnemployedLF_diff1,
+     main = "First-Differenced Unemployed Labor Force",
+     xlab = "Year",
+     ylab = "Difference")
+```
+```{r}
+tsdisplay(UnemployedLF_diff1)
+```
+
+### Based on the ACF and PACF of the first differenced series, possible ARIMA models are ARIMA(1,1,0), ARIMA(2,1,0), and ARIMA(3,1,0). The ACF decreases gradually, while the PACF has its strongest significant spikes in the first few lags. This pattern suggests an autoregressive model. Since one difference was needed to make the series stationary, the differencing order is d = 1.
+
+```{r}
+arima_fit <- auto.arima(UnemployedLF_ts,
+                        trace = TRUE,
+                        stepwise = FALSE)
+
+arima_fit
+```
+
+```{r}
+fit1 <- Arima(UnemployedLF_ts, order = c(1,1,0))
+fit2 <- Arima(UnemployedLF_ts, order = c(2,1,0))
+fit3 <- Arima(UnemployedLF_ts, order = c(3,1,0))
+
+fit1
+fit2
+fit3
+```
+
+### Among the possible models, ARIMA(3,1,0) is the best choice because it has the lowest AIC, lowest BIC, and lowest sigma^2. The lower AIC and BIC indicate a better model fit, and the lower sigma^2 means the model has less unexplained error. This is why I choose ARIMA(3,1,0) from these candidate models.
+
+### Y't = Yt - Y(t-1) -> Y't = 0.6535Y'(t-1) + 0.4006Y'(t-2) - 0.2038Y'(t-3) +et; Final answer: Yt - Y(t-1) = 0.6535[Y'(t-1) -Y'(t-2)]+ 0.4006[Y'(t-2) - Y'(t-3)] - 0.2038[Y'(t-3) - Y'(t-4)] +et
+
+```{r}
+ARIMA_fit <- Arima(UnemployedLF_ts, order = c(3,1,0))
+
+plot.ts(residuals(ARIMA_fit),
+        main = "Residuals of ARIMA(3,1,0)",
+        ylab = "Residuals")
+```
+
+### The residuals fluctuate around 0 and the graph doesn't show a clear trend over time. Most residuals are relatively small although there are a few larger positive and negative errors. Overall, the residuals appear fairly stable around 0.
+
+```{r}
+hist(ARIMA_fit$residuals,
+     main = "Histogram of ARIMA Residuals",
+     xlab = "Residuals")
+```
+
+### The histogram is centered close to 0 and is roughly bell-shaped, although there are some values in the tails. This suggests that the residuals are generally balanced, with no obviously strong tendency for the model to overforecast or underforecast.
+
+```{r}
+plot(ARIMA_fit$fitted,
+     residuals(ARIMA_fit),
+     main = "Fitted Values vs. Residuals",
+     xlab = "Fitted Values",
+     ylab = "Residuals")
+
+abline(h = 0)
+```
+
+### The residuals are generally scattered around 0 across the fitted values and has no obvious curved pattern. However, there are a few larger residuals, especially in the middle-to-higher range. Overall, there is no strong relationship between fitted values and residuals.
+
+```{r}
+plot(UnemployedLF_ts,
+     residuals(ARIMA_fit),
+     main = "Actual Values vs. Residuals",
+     xlab = "Actual Values",
+     ylab = "Residuals")
+
+abline(h = 0)
+```
+
+### The residuals also scatter around 0 across the range of actual values, with no clear pattern. This suggests that forecast errors are not strongly dependent on the level of the actual unemployment values, although there are a few larger errors.
+
+```{r}
+Acf(ARIMA_fit$residuals,
+    main = "ACF of ARIMA Residuals")
+```
+
+### The residual ACF shows that a few spikes extend beyond the significance limits. This indicates that there are some autocorrelation. Therefore, the residuals are not completely random, so the ARIMA(3,1,0) model has not captured all of the time-series structure.
+
+```{r}
+Box.test(residuals(ARIMA_fit),
+         lag = 20,
+         type = "Ljung")
+```
+
+```{r}
+accuracy(ARIMA_fit)[, c("ME", "RMSE", "MAE", "MPE", "MAPE")]
+```
+```{r}
+ARIMA_forecast12 <- forecast(ARIMA_fit, h = 12)
+
+ARIMA_forecast12
+```
+```{r}
+plot(ARIMA_forecast12,
+     main = "ARIMA(3,1,0) Forecast for Next One Year",
+     xlab = "Year",
+     ylab = "Unemployed Labor Force")
+```
+
+```{r}
+ARIMA_forecast24 <- forecast(ARIMA_fit, h = 24)
+
+ARIMA_forecast24
+```
+```{r}
+plot(ARIMA_forecast24,
+     main = "ARIMA(3,1,0) Forecast for Next Two Years",
+     xlab = "Year",
+     ylab = "Unemployed Labor Force")
+```
+
+### The ARIMA(3,1,0) model provides a much stronger forecasting accuracy. Its RMSE is 0.0712, MAE is 0.0556, and MAPE is only 0.79%, indicating relatively small forecasting errors. The ME and MPE are also very close to 0, showing very little overall forecasting bias. For the next year, the model predicts that the unemployed labor force will gradually increase from approximately 4.11 in January 2020 to 4.61 by December 2020. Over the next two years, the forecast continues to increase more slowly and reaches approximately 4.69 by December 2021, meaning that the series begins to hit a plateau during the second year. Another observation is that the uncertainty of forecasting increases as the forecast horizon becomes longer. Plus, although the model has strong accuracy measures, the residual ACF contains some significant correlations and the Ljung-Box test has a p-value of 0.0056, which is way below 0.05. This indicates that some autocorrelation remains in the residuals, so the ARIMA(3,1,0) model does not capture all of the time-series structure.
+
+
+```{r}
+Accuracy_Summary <- data.frame(
+  Method = c("Naive", "Simple Exponential Smoothing", "Holt-Winters", "ARIMA(3,1,0)"),
+  ME = c(-0.01366224, -0.0136379, 0.001062708, -0.001818015),
+  RMSE = c(0.135389, 0.1352719, 0.1364422, 0.071177106),
+  MAE = c(0.1013283, 0.1011464, 0.1099957, 0.055630209),
+  MPE = c(-0.2129164, -0.2125391, 0.1269126, -0.002011549),
+  MAPE = c(1.390287, 1.38779, 1.51283, 0.785881579)
+)
+
+Accuracy_Summary
+```
+
+### Naive Method: uses the most recent observation as the indicators to forecast for future periods. It is useful because it is simple and provides a benchmark for comparing more advanced forecasting models. Although its accuracy is fairly good, it does not model trend, seasonality, or other patterns in the data.
+
+### Simple Exponential Smoothing: forecasts the series by giving more weight to recent observations and less weight to older observations. It is useful for data that mainly contains a changing level without a strong trend or seasonal pattern. For this time series, its performance is very similar to the Naive method. 
+
+### Holt-Winters Method: shows the level, trend, and seasonality of a time series. It is useful when a series has both trend and seasonality. It has the least overall bias based on ME. However, its RMSE, MAE, and MAPE are the highest among the models compared, so it has the weakest overall forecast accuracy for this time series.
+
+### ARIMA(3,1,0): ARIMA models time-series relationships using auto-regressive, differencing, and moving-average terms. The selected ARIMA(3,1,0) model has 3 auto-regressive terms and 1 difference to model the unemployed labor force series. It is useful because it can show relationships between current and previous changes in the time series.
+
+### For ME, Holt-Winters is the best because its ME of 0.0011 is closest to zero, Naive is the worst with an ME of -0.0137.
+
+### For RMSE, ARIMA(3,1,0) is the best with 0.0712, and Holt-Winters is the worst with 0.1364.
+
+### For MAE, ARIMA(3,1,0) is the best with 0.0556, Holt-Winters is the worst with 0.1100.
+
+### For MPE, ARIMA(3,1,0) is the best because -0.0020% is the closest to zero, Naive is the worst at -0.2129%.
+
+### For MAPE, ARIMA(3,1,0) is the best with 0.79%, while Holt-Winters is the worst with 1.51%.
+
+# Conclusion
+
+### From 1976 through 2019, the unemployed labor force shows substantial long-term increases and decreases rather than remaining at a constant level. This data set contains strong cyclical and trend movements because some periods had rising unemployment rate and then declines. After reaching a relatively high level around 2009–2010, the series generally declined and reached approximately 4.0 by the end of 2019. The decomposition analysis also showed that seasonality exists, but the seasonal effects are not as significant as the larger long-term movements in the series.
+
+### Based on the ARIMA forecast, the unemployed labor force should increase over the next year. It would rise from approximately 4.11 in January 2020 to about 4.61 by December 2020. Over the next two years, the series is also expected to increase but at a slightly slower rate. The forecast reaches 4.69 by December 2021, this suggests that the increase slows down in the second year. The forecast intervals become wider over time because uncertainty increases as the forecasting horizon becomes longer.
+
+### Based on the historical accuracy measures, I would rank the forecasting methods as follows:
+
+### 1. ARIMA(3,1,0) – Best overall performance, with the lowest RMSE of 0.0712, MAE of 0.0556, and MAPE of 0.79%. Its ME and MPE are also very close to zero.
+### 2. Simple Exponential Smoothing – Has RMSE of 0.1353 and MAPE of 1.39%. The 0.9999 alpha causes it to look very similarly to the Naive method.
+### 3. Naive Method – Performs almost as well as Simple Exponential Smoothing, with RMSE of 0.1354 and MAPE of 1.39%, but it only uses the most recent observation and does not model additional time-series structure.
+### 4. Holt-Winters – Has the weakest overall historical accuracy, with the highest RMSE of 0.1364, MAE of 0.1100, and MAPE of 1.51%, although its ME is the closest to 0
+
